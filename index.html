@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="시계">
+<meta name="theme-color" content="#000000">
+<title>시계</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #000; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    cursor: pointer; /* iOS Safari only fires click on "clickable" elements */
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage {
+    position: fixed;
+    top: env(safe-area-inset-top); right: env(safe-area-inset-right);
+    bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left);
+  }
+  #clock {
+    position: absolute; left: 0; top: 0;
+    font-size: min(22vw, 40vh); font-weight: 300; line-height: 1;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+    color: #fff; transition: opacity 0.6s ease;
+  }
+  #panel {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); width: min(320px, calc(100vw - 32px)); box-sizing: border-box;
+    background: #1a1a1a; color: #ddd; border-radius: 14px; padding: 16px;
+    font-size: 16px; display: none; cursor: default;
+  }
+  #panel.open { display: block; }
+  #panel label { display: flex; align-items: center; gap: 8px; }
+  #panel input {
+    width: 72px; font-size: 18px; padding: 6px 8px; border-radius: 8px;
+    border: 1px solid #444; background: #000; color: #fff;
+  }
+  #panel button {
+    margin-left: auto; font-size: 16px; padding: 8px 14px; border: 0;
+    border-radius: 8px; background: #fff; color: #000;
+  }
+  #wake-note { display: none; margin: 12px 0 0; font-size: 13px; color: #999; line-height: 1.4; }
+  #wake-note.show { display: block; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="clock">--:--</div></div>
+<div id="panel" role="dialog" aria-label="설정">
+  <label>이동 간격
+    <input id="interval" type="number" inputmode="numeric" min="1" max="60" step="1"> 분
+    <button id="save" type="button">확인</button>
+  </label>
+  <p id="wake-note">화면이 자동으로 꺼질 수 있어요. 설정 → 디스플레이 및 밝기 → 자동 잠금을 '안 함'으로 바꿔 주세요.</p>
+</div>
+<script type="module">
+import { formatTime, randomPosition, parseInterval } from './logic.js';
+
+const STORAGE_KEY = 'clock.intervalMin';
+const stage = document.getElementById('stage');
+const clock = document.getElementById('clock');
+const panel = document.getElementById('panel');
+const input = document.getElementById('interval');
+const wakeNote = document.getElementById('wake-note');
+
+function loadInterval() {
+  try { return parseInterval(localStorage.getItem(STORAGE_KEY) ?? 1); } catch { return 1; }
+}
+function saveInterval(n) {
+  try { localStorage.setItem(STORAGE_KEY, String(n)); } catch { /* storage unavailable */ }
+}
+
+let intervalMin = loadInterval();
+let moveTimer = null;
+let fadeTimer = null;
+
+function place() {
+  const { x, y } = randomPosition(stage.clientWidth, stage.clientHeight, clock.offsetWidth, clock.offsetHeight);
+  clock.style.left = x + 'px';
+  clock.style.top = y + 'px';
+}
+
+function keepInside() {
+  const maxX = Math.max(0, stage.clientWidth - clock.offsetWidth);
+  const maxY = Math.max(0, stage.clientHeight - clock.offsetHeight);
+  if (clock.offsetLeft > maxX || clock.offsetTop > maxY) place();
+}
+
+function moveWithFade() {
+  clearTimeout(fadeTimer);
+  clock.style.opacity = '0';
+  fadeTimer = setTimeout(() => { place(); clock.style.opacity = '1'; }, 600);
+}
+
+function tick() {
+  const text = formatTime(new Date());
+  if (clock.textContent !== text) { clock.textContent = text; keepInside(); }
+}
+
+function restartMoveTimer() {
+  clearInterval(moveTimer);
+  moveTimer = setInterval(moveWithFade, intervalMin * 60 * 1000);
+}
+
+// Settings panel
+let closeTimer = null;
+function armAutoClose() {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(closePanel, 10000);
+}
+function openPanel() {
+  input.value = intervalMin;
+  panel.classList.add('open');
+  armAutoClose();
+}
+function closePanel() {
+  clearTimeout(closeTimer);
+  panel.classList.remove('open');
+  input.blur();
+}
+function applySetting() {
+  intervalMin = parseInterval(input.value);
+  input.value = intervalMin;
+  saveInterval(intervalMin);
+  restartMoveTimer();
+  closePanel();
+}
+
+document.addEventListener('click', (e) => {
+  requestWakeLock(); // a tap is a natural retry if the lock was refused or dropped
+  if (panel.contains(e.target)) return;
+  panel.classList.contains('open') ? closePanel() : openPanel();
+});
+panel.addEventListener('input', armAutoClose);
+panel.addEventListener('pointerdown', armAutoClose);
+document.getElementById('save').addEventListener('click', applySetting);
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') applySetting(); });
+
+// Keep the screen on
+let wakeLock = null;
+let wakePending = false;
+async function requestWakeLock() {
+  if (wakePending || (wakeLock && !wakeLock.released)) return;
+  if (!('wakeLock' in navigator)) { wakeNote.classList.add('show'); return; }
+  wakePending = true;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    wakeLock = sentinel;
+    wakeNote.classList.remove('show');
+    sentinel.addEventListener('release', () => {
+      if (wakeLock === sentinel) wakeLock = null;
+      if (document.visibilityState === 'visible') requestWakeLock();
+    });
+  } catch {
+    wakeNote.classList.add('show');
+  } finally {
+    wakePending = false;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    tick();
+    requestWakeLock();
+  }
+});
+window.addEventListener('resize', place);
+window.addEventListener('orientationchange', () => setTimeout(place, 300));
+
+tick();
+place();
+restartMoveTimer();
+setInterval(tick, 1000);
+requestWakeLock();
+</script>
+</body>
+</html>
