@@ -1,11 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTime, randomPosition, parseInterval } from './logic.js';
+import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js';
 
-test('formatTime pads hours and minutes', () => {
-  assert.equal(formatTime(new Date(2026, 0, 1, 9, 5)), '09:05');
-  assert.equal(formatTime(new Date(2026, 0, 1, 23, 59)), '23:59');
-  assert.equal(formatTime(new Date(2026, 0, 1, 0, 0)), '00:00');
+test('formatTime uses 12-hour clock without leading zero', () => {
+  assert.equal(formatTime(new Date(2026, 0, 1, 9, 5)), '9:05');
+  assert.equal(formatTime(new Date(2026, 0, 1, 23, 59)), '11:59');
+  assert.equal(formatTime(new Date(2026, 0, 1, 0, 53)), '12:53');
+  assert.equal(formatTime(new Date(2026, 0, 1, 12, 30)), '12:30');
+  assert.equal(formatTime(new Date(2026, 0, 1, 13, 0)), '1:00');
+});
+
+test('fitFontSize scales text to fill 92% of the limiting side', () => {
+  // text measured at 100px is 200x100; width allows 4.6x, height allows 4.6x
+  assert.equal(fitFontSize(1000, 500, 200, 100, 100), 460);
+  // portrait: width limits (390*0.92/200*100 = 179.4)
+  assert.equal(fitFontSize(390, 844, 200, 100, 100), 179.4);
+  // custom fill ratio
+  assert.equal(fitFontSize(1000, 1000, 100, 100, 10, 0.5), 50);
+  // zero-sized measurement does not blow up
+  assert.equal(fitFontSize(1000, 500, 0, 0, 100), 100);
 });
 
 test('randomPosition stays inside the view', () => {

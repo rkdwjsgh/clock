@@ -26,7 +26,7 @@
   }
   #clock {
     position: absolute; left: 0; top: 0;
-    font-size: min(22vw, 40vh); font-weight: 300; line-height: 1;
+    font-size: 100px; font-weight: 300; line-height: 1; /* resized to fill the screen by fit() */
     font-variant-numeric: tabular-nums; white-space: nowrap;
     color: #fff; transition: opacity 0.6s ease;
   }
@@ -60,7 +60,7 @@
   <p id="wake-note">화면이 자동으로 꺼질 수 있어요. 설정 → 디스플레이 및 밝기 → 자동 잠금을 '안 함'으로 바꿔 주세요.</p>
 </div>
 <script type="module">
-import { formatTime, randomPosition, parseInterval } from './logic.js';
+import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js';
 
 const STORAGE_KEY = 'clock.intervalMin';
 const stage = document.getElementById('stage');
@@ -80,7 +80,15 @@ let intervalMin = loadInterval();
 let moveTimer = null;
 let fadeTimer = null;
 
+const REF_SIZE = 100;
+function fit() {
+  clock.style.fontSize = REF_SIZE + 'px';
+  const size = fitFontSize(stage.clientWidth, stage.clientHeight, clock.offsetWidth, clock.offsetHeight, REF_SIZE);
+  clock.style.fontSize = size + 'px';
+}
+
 function place() {
+  fit();
   const { x, y } = randomPosition(stage.clientWidth, stage.clientHeight, clock.offsetWidth, clock.offsetHeight);
   clock.style.left = x + 'px';
   clock.style.top = y + 'px';
@@ -100,7 +108,7 @@ function moveWithFade() {
 
 function tick() {
   const text = formatTime(new Date());
-  if (clock.textContent !== text) { clock.textContent = text; keepInside(); }
+  if (clock.textContent !== text) { clock.textContent = text; fit(); keepInside(); }
 }
 
 function restartMoveTimer() {

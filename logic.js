@@ -1,6 +1,13 @@
 export function formatTime(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const hour = date.getHours() % 12 || 12;
+  return `${hour}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+// Font size that makes text (measured as textW x textH at refSize) fill `fill` of the stage.
+export function fitFontSize(stageW, stageH, textW, textH, refSize, fill = 0.92) {
+  if (textW <= 0 || textH <= 0) return refSize;
+  const size = Math.min((stageW * fill * refSize) / textW, (stageH * fill * refSize) / textH);
+  return Math.round(size * 10) / 10;
 }
 
 export function randomPosition(viewW, viewH, boxW, boxH, rng = Math.random) {
