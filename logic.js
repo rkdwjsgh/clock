@@ -1,6 +1,6 @@
 export function formatTime(date) {
-  const hour = date.getHours() % 12 || 12;
-  return `${hour}:${String(date.getMinutes()).padStart(2, '0')}`;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getHours() % 12 || 12)}:${pad(date.getMinutes())}`;
 }
 
 // Font size that makes text (measured as textW x textH at refSize) fill `fill` of the stage.

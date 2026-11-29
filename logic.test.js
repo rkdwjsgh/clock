@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js';
 
-test('formatTime uses 12-hour clock without leading zero', () => {
-  assert.equal(formatTime(new Date(2026, 0, 1, 9, 5)), '9:05');
+test('formatTime uses 12-hour clock with two-digit hour', () => {
+  assert.equal(formatTime(new Date(2026, 0, 1, 9, 5)), '09:05');
+  assert.equal(formatTime(new Date(2026, 0, 1, 1, 4)), '01:04');
   assert.equal(formatTime(new Date(2026, 0, 1, 23, 59)), '11:59');
   assert.equal(formatTime(new Date(2026, 0, 1, 0, 53)), '12:53');
   assert.equal(formatTime(new Date(2026, 0, 1, 12, 30)), '12:30');
-  assert.equal(formatTime(new Date(2026, 0, 1, 13, 0)), '1:00');
+  assert.equal(formatTime(new Date(2026, 0, 1, 13, 0)), '01:00');
 });
 
 test('fitFontSize scales text to fill 92% of the limiting side', () => {

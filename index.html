@@ -26,7 +26,10 @@
   }
   #clock {
     position: absolute; left: 0; top: 0;
-    font-size: 100px; font-weight: 300; line-height: 1; /* resized to fill the screen by fit() */
+    font-size: 100px; line-height: 1; /* resized to fill the screen by fit() */
+    /* DIN Condensed ships with iOS; Bahnschrift/Arial Narrow are desktop fallbacks */
+    font-family: "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
+    font-weight: 700; font-stretch: condensed;
     font-variant-numeric: tabular-nums; white-space: nowrap;
     color: #fff; transition: opacity 0.6s ease;
   }
@@ -60,7 +63,8 @@
   <p id="wake-note">화면이 자동으로 꺼질 수 있어요. 설정 → 디스플레이 및 밝기 → 자동 잠금을 '안 함'으로 바꿔 주세요.</p>
 </div>
 <script type="module">
-import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js';
+// Bump ?v= on every deploy so a cached old logic.js is never mixed with a new page.
+import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js?v=3';
 
 const STORAGE_KEY = 'clock.intervalMin';
 const stage = document.getElementById('stage');
