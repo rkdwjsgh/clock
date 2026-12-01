@@ -3,158 +3,453 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<!-- ===== 홈 화면 앱(PWA) 설정 ===== -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="시계">
 <meta name="theme-color" content="#000000">
+
 <title>시계</title>
 <link rel="icon" href="data:,">
+
 <style>
+  /* ===== 기본 화면 ===== */
   html, body {
-    margin: 0; height: 100%; overflow: hidden;
-    background: #000; color: #fff;
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    color: #fff;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    touch-action: manipulation; user-select: none; -webkit-user-select: none;
-    cursor: pointer; /* iOS Safari only fires click on "clickable" elements */
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer; /* iOS Safari는 "클릭 가능한" 요소에서만 click 이벤트를 보냄 */
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* 노치·홈 바를 피한 시계 표시 영역 */
   #stage {
     position: fixed;
-    top: env(safe-area-inset-top); right: env(safe-area-inset-right);
-    bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left);
+    top: env(safe-area-inset-top);
+    right: env(safe-area-inset-right);
+    bottom: env(safe-area-inset-bottom);
+    left: env(safe-area-inset-left);
   }
+
+  /* ===== 시계 글자 ===== */
   #clock {
-    position: absolute; left: 0; top: 0;
-    font-size: 100px; line-height: 1; /* resized to fill the screen by fit() */
-    /* DIN Condensed ships with iOS; Bahnschrift/Arial Narrow are desktop fallbacks */
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-size: 100px;  /* fit()이 화면에 맞게 다시 계산함 */
+    line-height: 1;
+    /* DIN Condensed는 iOS 기본 폰트, Bahnschrift/Arial Narrow는 PC용 대체 폰트 */
     font-family: "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
-    font-weight: 700; font-stretch: condensed;
-    font-variant-numeric: tabular-nums; white-space: nowrap;
-    color: #fff; transition: opacity 0.6s ease, color 0.6s ease;
+    font-weight: 700;
+    font-stretch: condensed;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: #fff;
+    transition: opacity 0.6s ease, color 0.6s ease;
   }
-  #clock.dim { color: #888; } /* gray during the dim time range */
+
+  /* ===== 야간 모드 (슬라이더로 정한 회색~흰색) ===== */
+  #clock.dim {
+    color: var(--night-color, #888);
+  }
+
+  /* 슬라이더를 움직이는 동안은 색 전환 애니메이션 끔 (즉시 반영) */
+  #clock.adjusting {
+    transition: opacity 0.6s ease;
+  }
+
+  /* ===== 설정창 ===== */
   #panel {
-    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
-    transform: translateX(-50%); width: min(320px, calc(100vw - 32px)); box-sizing: border-box;
-    background: #1a1a1a; color: #ddd; border-radius: 14px; padding: 16px;
-    font-size: 16px; display: none; cursor: default;
+    position: fixed;
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(340px, calc(100vw - 32px));
+    box-sizing: border-box;
+    background: #1a1a1a;
+    color: #ddd;
+    border-radius: 14px;
+    padding: 14px 16px;
+    font-size: 16px;
+    display: none;
+    cursor: default;
   }
-  #panel.open { display: block; }
-  #panel label { display: flex; align-items: center; gap: 8px; }
-  #panel input {
-    width: 72px; font-size: 18px; padding: 6px 8px; border-radius: 8px;
-    border: 1px solid #444; background: #000; color: #fff;
+
+  #panel.open {
+    display: block;
   }
+
+  /* 설정 한 줄 (이동 간격 / 야간 모드 / 밝기) */
+  #panel .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #panel .row + .row {
+    margin-top: 12px;
+  }
+
+  #panel [hidden] {
+    display: none;
+  }
+
+  #panel input[type="number"] {
+    width: 72px;
+    font-size: 18px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #444;
+    background: #000;
+    color: #fff;
+  }
+
   #panel button {
-    margin-left: auto; font-size: 16px; padding: 8px 14px; border: 0;
-    border-radius: 8px; background: #fff; color: #000;
+    margin-left: auto;
+    font-size: 16px;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: #fff;
+    color: #000;
   }
-  #wake-note { display: none; margin: 12px 0 0; font-size: 13px; color: #999; line-height: 1.4; }
-  #wake-note.show { display: block; }
+
+  /* 야간 모드 버튼: 꺼짐 = 어두운 회색, 켜짐 = 밝은 회색 */
+  #panel #night {
+    min-width: 72px;
+    background: #333;
+    color: #fff;
+  }
+
+  #panel #night[aria-pressed="true"] {
+    background: #888;
+    color: #000;
+  }
+
+  /* ===== 야간 모드 밝기 슬라이더 ===== */
+  #panel input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    margin: 0;
+    accent-color: #aaa;
+  }
+
+  #level-value {
+    width: 44px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #aaa;
+  }
+
+  /* ===== 가로 화면 (폰을 눕혀서 사용) ===== */
+  @media (orientation: landscape) {
+    #panel {
+      /* 세로 공간이 좁으므로 아래 여백을 줄이고 가로로 넓힘 */
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      width: min(440px, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+      padding: 12px 16px;
+    }
+
+    #panel .row + .row {
+      margin-top: 10px;
+    }
+  }
+
+  /* ===== 화면 꺼짐 방지 안내 문구 ===== */
+  #wake-note {
+    display: none;
+    margin: 12px 0 0;
+    font-size: 13px;
+    color: #999;
+    line-height: 1.4;
+  }
+
+  #wake-note.show {
+    display: block;
+  }
 </style>
 </head>
+
 <body>
-<div id="stage"><div id="clock">--:--</div></div>
+
+<!-- ===== 시계 ===== -->
+<div id="stage">
+  <div id="clock">--:--</div>
+</div>
+
+<!-- ===== 설정창 ===== -->
 <div id="panel" role="dialog" aria-label="설정">
-  <label>이동 간격
+
+  <!-- 번인 방지: 이동 간격 -->
+  <label class="row">이동 간격
     <input id="interval" type="number" inputmode="numeric" min="1" max="60" step="1"> 분
     <button id="save" type="button">확인</button>
   </label>
+
+  <!-- 야간 모드 켜기/끄기 -->
+  <div class="row">야간 모드
+    <button id="night" type="button" aria-pressed="false">꺼짐</button>
+  </div>
+
+  <!-- 야간 모드 밝기 (켜짐일 때만 보임) -->
+  <label class="row" id="level-row" hidden>밝기
+    <input id="level" type="range" min="20" max="100" step="1" aria-label="야간 모드 밝기">
+    <span id="level-value">53%</span>
+  </label>
+
+  <!-- 화면 꺼짐 방지 안내 -->
   <p id="wake-note">화면이 자동으로 꺼질 수 있어요. 설정 → 디스플레이 및 밝기 → 자동 잠금을 '안 함'으로 바꿔 주세요.</p>
 </div>
+
 <script type="module">
-// Bump ?v= on every deploy so a cached old logic.js is never mixed with a new page.
+// 배포할 때마다 ?v= 숫자를 올려야 캐시된 예전 logic.js가 섞이지 않음
 import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js?v=3';
 
-// Gray text time range (HH:MM, 24h). May cross midnight (e.g. 22:00 → 07:00).
-const DIM_START = '00:00';
-const DIM_END = '07:00';
 
+// =====================================================
+// 화면 요소
+// =====================================================
 const STORAGE_KEY = 'clock.intervalMin';
+const NIGHT_KEY = 'clock.nightMode';
+const LEVEL_KEY = 'clock.nightLevel';
+
 const stage = document.getElementById('stage');
 const clock = document.getElementById('clock');
 const panel = document.getElementById('panel');
 const input = document.getElementById('interval');
+const nightBtn = document.getElementById('night');
+const levelRow = document.getElementById('level-row');
+const levelInput = document.getElementById('level');
+const levelValue = document.getElementById('level-value');
 const wakeNote = document.getElementById('wake-note');
 
+
+// =====================================================
+// 설정 저장/불러오기 (localStorage)
+// =====================================================
 function loadInterval() {
-  try { return parseInterval(localStorage.getItem(STORAGE_KEY) ?? 1); } catch { return 1; }
+  try {
+    return parseInterval(localStorage.getItem(STORAGE_KEY) ?? 1);
+  } catch {
+    return 1;
+  }
 }
+
 function saveInterval(n) {
-  try { localStorage.setItem(STORAGE_KEY, String(n)); } catch { /* storage unavailable */ }
+  try {
+    localStorage.setItem(STORAGE_KEY, String(n));
+  } catch {
+    // 저장소를 쓸 수 없는 경우 무시
+  }
 }
 
-function toMinutes(hhmm) {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
-}
-function isDimTime(date) {
-  const now = date.getHours() * 60 + date.getMinutes();
-  const start = toMinutes(DIM_START);
-  const end = toMinutes(DIM_END);
-  if (start === end) return false;
-  return start < end ? (now >= start && now < end) : (now >= start || now < end);
+function loadNight() {
+  try {
+    return localStorage.getItem(NIGHT_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
+function saveNight(on) {
+  try {
+    localStorage.setItem(NIGHT_KEY, on ? '1' : '0');
+  } catch {
+    // 저장소를 쓸 수 없는 경우 무시
+  }
+}
+
+
+// =====================================================
+// 야간 모드 밝기 (20% 진한 회색 ~ 100% 흰색)
+// =====================================================
+const LEVEL_MIN = 20;
+const LEVEL_MAX = 100;
+const LEVEL_DEFAULT = 53; // 기존 회색 #888과 같은 밝기
+
+function clampLevel(v) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return LEVEL_DEFAULT;
+  return Math.min(LEVEL_MAX, Math.max(LEVEL_MIN, n));
+}
+
+function loadLevel() {
+  try {
+    return clampLevel(localStorage.getItem(LEVEL_KEY) ?? LEVEL_DEFAULT);
+  } catch {
+    return LEVEL_DEFAULT;
+  }
+}
+
+function saveLevel(n) {
+  try {
+    localStorage.setItem(LEVEL_KEY, String(n));
+  } catch {
+    // 저장소를 쓸 수 없는 경우 무시
+  }
+}
+
+let nightLevel = loadLevel();
+
+function applyLevel() {
+  const v = Math.round(255 * nightLevel / 100);
+  clock.style.setProperty('--night-color', `rgb(${v}, ${v}, ${v})`);
+  levelInput.value = nightLevel;
+  levelValue.textContent = nightLevel + '%';
+}
+
+// 슬라이더를 움직이는 동안: 즉시 반영
+levelInput.addEventListener('input', () => {
+  clock.classList.add('adjusting');
+  nightLevel = clampLevel(levelInput.value);
+  applyLevel();
+  armAutoClose();
+});
+
+// 손을 떼면: 저장하고 색 전환 애니메이션 복구
+levelInput.addEventListener('change', () => {
+  saveLevel(nightLevel);
+  clock.classList.remove('adjusting');
+});
+
+
+// =====================================================
+// 야간 모드 (버튼으로 켜기/끄기)
+// =====================================================
+let nightMode = loadNight();
+
+function applyNight() {
+  clock.classList.toggle('dim', nightMode);
+  nightBtn.setAttribute('aria-pressed', String(nightMode));
+  nightBtn.textContent = nightMode ? '켜짐' : '꺼짐';
+  levelRow.hidden = !nightMode; // 켜짐일 때만 밝기 슬라이더 표시
+}
+
+function toggleNight() {
+  nightMode = !nightMode;
+  saveNight(nightMode);
+  applyNight();
+  armAutoClose();
+}
+
+
+// =====================================================
+// 글자 크기 맞추기
+// =====================================================
 let intervalMin = loadInterval();
 let moveTimer = null;
 let fadeTimer = null;
 
 const REF_SIZE = 100;
+
 function fit() {
   clock.style.fontSize = REF_SIZE + 'px';
-  const size = fitFontSize(stage.clientWidth, stage.clientHeight, clock.offsetWidth, clock.offsetHeight, REF_SIZE);
+
+  const size = fitFontSize(
+    stage.clientWidth,
+    stage.clientHeight,
+    clock.offsetWidth,
+    clock.offsetHeight,
+    REF_SIZE
+  );
+
   clock.style.fontSize = size + 'px';
 }
 
+
+// =====================================================
+// 번인 방지 (n분마다 위치 이동)
+// =====================================================
+
+// 화면 안의 임의 위치로 시계 배치
 function place() {
   fit();
-  const { x, y } = randomPosition(stage.clientWidth, stage.clientHeight, clock.offsetWidth, clock.offsetHeight);
+
+  const { x, y } = randomPosition(
+    stage.clientWidth,
+    stage.clientHeight,
+    clock.offsetWidth,
+    clock.offsetHeight
+  );
+
   clock.style.left = x + 'px';
   clock.style.top = y + 'px';
 }
 
+// 글자 폭이 바뀌어 화면 밖으로 나가면 다시 배치
 function keepInside() {
   const maxX = Math.max(0, stage.clientWidth - clock.offsetWidth);
   const maxY = Math.max(0, stage.clientHeight - clock.offsetHeight);
-  if (clock.offsetLeft > maxX || clock.offsetTop > maxY) place();
+
+  if (clock.offsetLeft > maxX || clock.offsetTop > maxY) {
+    place();
+  }
 }
 
+// 흐려졌다가 새 위치에서 다시 나타남
 function moveWithFade() {
   clearTimeout(fadeTimer);
   clock.style.opacity = '0';
-  fadeTimer = setTimeout(() => { place(); clock.style.opacity = '1'; }, 600);
+
+  fadeTimer = setTimeout(() => {
+    place();
+    clock.style.opacity = '1';
+  }, 600);
 }
 
-function tick() {
-  const now = new Date();
-  clock.classList.toggle('dim', isDimTime(now));
-  const text = formatTime(now);
-  if (clock.textContent !== text) { clock.textContent = text; fit(); keepInside(); }
-}
-
+// 이동 타이머 (다시) 시작
 function restartMoveTimer() {
   clearInterval(moveTimer);
   moveTimer = setInterval(moveWithFade, intervalMin * 60 * 1000);
 }
 
-// Settings panel
+
+// =====================================================
+// 시간 표시 (1초마다 실행)
+// =====================================================
+function tick() {
+  const text = formatTime(new Date());
+
+  if (clock.textContent !== text) {
+    clock.textContent = text;
+    fit();
+    keepInside();
+  }
+}
+
+
+// =====================================================
+// 설정창 (탭하면 열림, 10초 뒤 자동으로 닫힘)
+// =====================================================
 let closeTimer = null;
+
 function armAutoClose() {
   clearTimeout(closeTimer);
   closeTimer = setTimeout(closePanel, 10000);
 }
+
 function openPanel() {
   input.value = intervalMin;
   panel.classList.add('open');
   armAutoClose();
 }
+
 function closePanel() {
   clearTimeout(closeTimer);
   panel.classList.remove('open');
   input.blur();
+  clock.classList.remove('adjusting');
 }
+
 function applySetting() {
   intervalMin = parseInterval(input.value);
   input.value = intervalMin;
@@ -163,27 +458,58 @@ function applySetting() {
   closePanel();
 }
 
+// 화면 탭 → 설정창 열기/닫기
 document.addEventListener('click', (e) => {
-  requestWakeLock(); // a tap is a natural retry if the lock was refused or dropped
+  requestWakeLock(); // 화면 꺼짐 방지가 거부되거나 풀렸을 때 탭으로 다시 시도
+
   if (panel.contains(e.target)) return;
-  panel.classList.contains('open') ? closePanel() : openPanel();
+
+  if (panel.classList.contains('open')) {
+    closePanel();
+  } else {
+    openPanel();
+  }
 });
+
+// 설정창을 만지는 동안은 자동 닫힘 시간 연장
 panel.addEventListener('input', armAutoClose);
 panel.addEventListener('pointerdown', armAutoClose);
-document.getElementById('save').addEventListener('click', applySetting);
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter') applySetting(); });
 
-// Keep the screen on
+// 확인 버튼 / 엔터 키로 이동 간격 적용
+document.getElementById('save').addEventListener('click', applySetting);
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') applySetting();
+});
+
+// 야간 모드 버튼 (누르면 바로 적용, 설정창은 열린 채 유지)
+nightBtn.addEventListener('click', toggleNight);
+
+
+// =====================================================
+// 화면 꺼짐 방지 (Wake Lock)
+// =====================================================
 let wakeLock = null;
 let wakePending = false;
+
 async function requestWakeLock() {
+  // 이미 요청 중이거나 잠금이 살아 있으면 건너뜀
   if (wakePending || (wakeLock && !wakeLock.released)) return;
-  if (!('wakeLock' in navigator)) { wakeNote.classList.add('show'); return; }
+
+  // 지원하지 않는 기기 → 안내 문구 표시
+  if (!('wakeLock' in navigator)) {
+    wakeNote.classList.add('show');
+    return;
+  }
+
   wakePending = true;
+
   try {
     const sentinel = await navigator.wakeLock.request('screen');
     wakeLock = sentinel;
     wakeNote.classList.remove('show');
+
+    // 잠금이 풀리면 화면이 보이는 동안 다시 요청
     sentinel.addEventListener('release', () => {
       if (wakeLock === sentinel) wakeLock = null;
       if (document.visibilityState === 'visible') requestWakeLock();
@@ -195,15 +521,29 @@ async function requestWakeLock() {
   }
 }
 
+
+// =====================================================
+// 화면 상태 변화 대응 (앱 복귀, 회전, 크기 변경)
+// =====================================================
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     tick();
     requestWakeLock();
   }
 });
-window.addEventListener('resize', place);
-window.addEventListener('orientationchange', () => setTimeout(place, 300));
 
+window.addEventListener('resize', place);
+
+window.addEventListener('orientationchange', () => {
+  setTimeout(place, 300);
+});
+
+
+// =====================================================
+// 시작
+// =====================================================
+applyLevel();
+applyNight();
 tick();
 place();
 restartMoveTimer();
