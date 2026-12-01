@@ -39,10 +39,10 @@ const DIM_END   = '07:00';
 
 ## 배포 주의
 
-`logic.js` 수정 시 `index.html` import 줄의 `?v=` 숫자를 1 올림.
+`logic.js` 수정 시 `index.html` import 줄의 `?v=` 숫자를 1 올림
 
 ```js
 import { ... } from './logic.js?v=3';  // → ?v=4
 ```
 
-안 올리면 캐시된 예전 `logic.js`가 쓰여 시간이 `--:--`로 표시됨.
+안 올리면 캐시된 예전 `logic.js`가 쓰여 시간이 `--:--`로 표시됨
