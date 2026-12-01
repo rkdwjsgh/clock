@@ -31,8 +31,9 @@
     font-family: "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
     font-weight: 700; font-stretch: condensed;
     font-variant-numeric: tabular-nums; white-space: nowrap;
-    color: #fff; transition: opacity 0.6s ease;
+    color: #fff; transition: opacity 0.6s ease, color 0.6s ease;
   }
+  #clock.dim { color: #888; } /* gray during the dim time range */
   #panel {
     position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
     transform: translateX(-50%); width: min(320px, calc(100vw - 32px)); box-sizing: border-box;
@@ -66,6 +67,10 @@
 // Bump ?v= on every deploy so a cached old logic.js is never mixed with a new page.
 import { formatTime, randomPosition, parseInterval, fitFontSize } from './logic.js?v=3';
 
+// Gray text time range (HH:MM, 24h). May cross midnight (e.g. 22:00 → 07:00).
+const DIM_START = '00:00';
+const DIM_END = '07:00';
+
 const STORAGE_KEY = 'clock.intervalMin';
 const stage = document.getElementById('stage');
 const clock = document.getElementById('clock');
@@ -78,6 +83,18 @@ function loadInterval() {
 }
 function saveInterval(n) {
   try { localStorage.setItem(STORAGE_KEY, String(n)); } catch { /* storage unavailable */ }
+}
+
+function toMinutes(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+function isDimTime(date) {
+  const now = date.getHours() * 60 + date.getMinutes();
+  const start = toMinutes(DIM_START);
+  const end = toMinutes(DIM_END);
+  if (start === end) return false;
+  return start < end ? (now >= start && now < end) : (now >= start || now < end);
 }
 
 let intervalMin = loadInterval();
@@ -111,7 +128,9 @@ function moveWithFade() {
 }
 
 function tick() {
-  const text = formatTime(new Date());
+  const now = new Date();
+  clock.classList.toggle('dim', isDimTime(now));
+  const text = formatTime(now);
   if (clock.textContent !== text) { clock.textContent = text; fit(); keepInside(); }
 }
 
